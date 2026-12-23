@@ -1,0 +1,81 @@
+# Preserve the upstream executable, including its Microsoft sign-in registration.
+%global debug_package %{nil}
+%global __brp_strip %{nil}
+%global __brp_strip_comment_note %{nil}
+%global __brp_strip_lto %{nil}
+%global app_id io.github.pixdevsapps.Sealwax
+%global commit @COMMIT@
+
+Name:           sealwax
+Version:        @VERSION@
+Release:        @RELEASE@%{?dist}
+Summary:        GTK 4 email client with IMAP, POP3 and Microsoft OAuth
+# MIT application, CC0 metadata and the linked crates listed in THIRD-PARTY-LICENSES.txt.
+License:        MIT AND CC0-1.0 AND Apache-2.0 AND (Apache-2.0 WITH LLVM-exception) AND BSD-3-Clause AND ISC AND MPL-2.0 AND Unicode-3.0 AND Zlib
+URL:            https://github.com/PixDevsApps/sealwax
+Source0:        sealwax-%{version}-x86_64.pkg.tar.zst
+Source1:        sealwax-%{version}-x86_64.pkg.tar.zst.sig
+Source2:        sealwax-release.gpg
+# Corresponding application sources, retained in the source RPM.
+Source3:        sealwax-%{commit}.tar.gz
+ExclusiveArch:  x86_64
+
+BuildRequires:  gnupg2-verify
+BuildRequires:  tar
+BuildRequires:  zstd
+BuildRequires:  desktop-file-utils
+BuildRequires:  appstream
+BuildRequires:  webkitgtk6.0
+BuildRequires:  libadwaita
+BuildRequires:  sqlite-libs
+Requires:       gtk4%{?_isa} >= 4.18
+Requires:       libadwaita%{?_isa} >= 1.9
+Requires:       webkitgtk6.0%{?_isa} >= 2.52
+Requires:       sqlite-libs%{?_isa} >= 3.45.3
+Requires:       hicolor-icon-theme
+Recommends:     gnome-keyring
+Suggests:       hunspell
+
+%description
+Sealwax is a GTK 4 and libadwaita mail client written in Rust. It supports
+local search, offline mail and direct Microsoft sign-in for IMAP and SMTP.
+This RPM redistributes the signed upstream x86_64 release. Use DNF to update.
+
+%prep
+%setup -q -c -T
+echo "@SHA256@  %{SOURCE0}" | sha256sum -c -
+gpgv --keyring "%{SOURCE2}" "%{SOURCE1}" "%{SOURCE0}"
+tar --zstd --no-same-owner -xf "%{SOURCE0}" .PKGINFO usr/bin/sealwax \
+  usr/share/applications usr/share/metainfo usr/share/dbus-1/services \
+  usr/share/doc/sealwax usr/share/licenses/sealwax usr/share/icons/hicolor
+grep -Fx 'pkgname = sealwax' .PKGINFO
+grep -E '^pkgver = %{version}-[0-9]+$' .PKGINFO
+grep -Fx 'arch = x86_64' .PKGINFO
+
+%build
+# Upstream ships a release build with Microsoft OAuth already configured.
+
+%install
+install -Dm755 usr/bin/sealwax %{buildroot}%{_bindir}/sealwax
+for entry in usr/share/applications/%{app_id}.desktop usr/share/metainfo/%{app_id}.metainfo.xml \
+    usr/share/dbus-1/services/%{app_id}.service usr/share/icons/hicolor/*/apps/%{app_id}.png \
+    usr/share/icons/hicolor/scalable/apps/%{app_id}.svg; do
+    install -Dm644 "$entry" "%{buildroot}/$entry"
+done
+
+%check
+test "$(LD_BIND_NOW=1 %{buildroot}%{_bindir}/sealwax --version)" = "sealwax %{version}"
+desktop-file-validate %{buildroot}%{_datadir}/applications/%{app_id}.desktop
+appstreamcli validate --no-net %{buildroot}%{_datadir}/metainfo/%{app_id}.metainfo.xml
+grep -Fx 'Exec=/usr/bin/sealwax --gapplication-service' %{buildroot}%{_datadir}/dbus-1/services/%{app_id}.service
+test -s %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/%{app_id}.svg
+
+%files
+%license usr/share/licenses/sealwax/LICENSE usr/share/licenses/sealwax/THIRD-PARTY-LICENSES.txt
+%doc usr/share/doc/sealwax/USER_GUIDE.md usr/share/doc/sealwax/INTEGRATIONS.md
+%{_bindir}/sealwax
+%{_datadir}/applications/%{app_id}.desktop
+%{_datadir}/dbus-1/services/%{app_id}.service
+%{_datadir}/metainfo/%{app_id}.metainfo.xml
+%{_datadir}/icons/hicolor/*/apps/%{app_id}.png
+%{_datadir}/icons/hicolor/scalable/apps/%{app_id}.svg
